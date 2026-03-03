@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>帖子详情 - momo论坛</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="header">
+        <div class="logo" onclick="location.href='index.html'">← momo论坛</div>
+        <div class="user-info" id="userInfo"></div>
+    </div>
+
+    <div class="post-detail" id="postDetail">
+        <div class="loading">加载中...</div>
+    </div>
+
+    <div class="replies-section">
+        <h4>评论</h4>
+        <div id="repliesList"></div>
+        
+        <div class="reply-form">
+            <textarea id="replyContent" placeholder="发表评论..."></textarea>
+            <button onclick="submitReply()">评论</button>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://localhost:3000/api';
+        const postId = new URLSearchParams(location.search).get('id');
+        let currentUser = JSON.parse(localStorage.getItem('momoUser') || 'null');
+        let postData = null;
+
+        if (!postId) location.href = 'index.html';
+
+        if (currentUser) {
+            document.getElementById('userInfo').innerHTML = `<span>${currentUser.name}</span>`;
+        }
+
+        async function loadPost() {
+            try {
+                const res = await fetch(`${API}/posts/${postId}`);
+                postData = await res.json();
+                
+                document.getElementById('postDetail').innerHTML = `
+                    <h1>${escapeHtml(postData.title)}</h1>
+                    <div class="post-info">
+                        <span class="momo-name">${postData.userName}</span>
+                        <span>${formatTime(postData.createdAt)}</span>
+                        <span>浏览${postData.views}</span>
+                    </div>
+                    <div class="post-content">${escapeHtml(postData.content).replace(/\n/g,'<br>')}</div>
+                `;
+                
+                renderReplies(postData.replies);
+            } catch (e) {
+                document.getElementById('postDetail').innerHTML = '<div class="empty">帖子不存在</div>';
+            }
+        }
+
+        function renderReplies(replies) {
+            const list = document.getElementById('repliesList');
+            if (replies.length === 0) {
+                list.innerHTML = '<div class="empty">暂无评论</div>';
+                return;
+            }
+            
+            list.innerHTML = replies.map(r => `
+                <div class="reply-item">
+                    <div class="reply-header">
+                        <span class="momo-name">${r.userName}</span>
+                        <span>${formatTime(r.createdAt)}</span>
+                    </div>
+                    <div class="reply-content">${escapeHtml(r.content)}</div>
+                </div>
+            `).join('');
+        }
+
+        async function submitReply() {
+            if (!currentUser) {
+                alert('请先登录');
+                location.href = 'index.html';
+                return;
+            }
+            
+            const content = document.getElementById('replyContent').value.trim();
+            if (!content) {
+                alert('写点什么');
+                return;
+            }
+
+            try {
+                await fetch(`${API}/replies`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        postId: parseInt(postId),
+                        content,
+                        userId: currentUser.id,
+                        userName: currentUser.name
+                    })
+                });
+                
+                document.getElementById('replyContent').value = '';
+                loadPost(); // 刷新
+            } catch (e) {
+                alert('评论失败');
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatTime(iso) {
+            const d = new Date(iso);
+            return `${d.getMonth()+1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+        }
+
+        loadPost();
+    </script>
+</body>
+</html>
